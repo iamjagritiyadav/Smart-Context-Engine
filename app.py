@@ -17,7 +17,7 @@ st.set_page_config(page_title="Smart Context Engine", page_icon="📚", layout="
 
 COLLECTION = "smart_context_streamlit_v1"
 EMBEDDING_MODEL = "gemini-embedding-001"
-GENERATION_MODEL = "gemini-2.5-flash"
+GENERATION_MODEL = os.getenv("GEMINI_GENERATION_MODEL", "gemini-2.5-flash")
 DIMENSIONS = 768
 MAX_FILE_MB = 10
 MAX_PAGES = 60
@@ -66,6 +66,14 @@ def ensure_collection(db):
             vectors_config=models.VectorParams(
                 size=DIMENSIONS, distance=models.Distance.COSINE
             ),
+        )
+    # Qdrant Cloud strict mode requires a payload index for filtered queries.
+    if "document_id" not in (db.get_collection(COLLECTION).payload_schema or {}):
+        db.create_payload_index(
+            collection_name=COLLECTION,
+            field_name="document_id",
+            field_schema=models.PayloadSchemaType.KEYWORD,
+            wait=True,
         )
 
 
@@ -202,12 +210,22 @@ with st.sidebar:
 gemini_key = setting("GEMINI_API_KEY")
 qdrant_url = setting("QDRANT_URL")
 qdrant_key = setting("QDRANT_API_KEY")
-if not all((gemini_key, qdrant_url, qdrant_key)):
-    st.error("Missing deployment configuration. Set GEMINI_API_KEY, QDRANT_URL, and QDRANT_API_KEY in Streamlit app Secrets.")
+missing = [name for name, value in (("GEMINI_API_KEY", gemini_key), ("QDRANT_URL", qdrant_url), ("QDRANT_API_KEY", qdrant_key)) if not value]
+if missing:
+    st.error("Missing deployment secrets: " + ", ".join(missing) + ". Configure them in Streamlit app Secrets.")
     st.stop()
 
-ai = ai_client(gemini_key)
-db = vector_client(qdrant_url, qdrant_key)
+if not qdrant_url.startswith("https://"):
+    st.error("QDRANT_URL must be an HTTPS endpoint.")
+    st.stop()
+
+try:
+    ai = ai_client(gemini_key)
+    db = vector_client(qdrant_url, qdrant_key)
+except Exception as exc:
+    logging.warning("Client initialization failed: %s", type(exc).__name__)
+    st.error("Could not initialize the configured AI or vector database client.")
+    st.stop()
 
 left, right = st.columns([1, 1.2], gap="large")
 with left:
@@ -216,6 +234,8 @@ with left:
     if uploaded:
         content = uploaded.getvalue()
         if len(content) > MAX_FILE_MB * 1024 * 1024:
+            for key in ("document_id", "document_name", "chunk_count", "uploaded_hash"):
+                st.session_state.pop(key, None)
             st.error(f"The maximum PDF size is {MAX_FILE_MB} MB.")
         else:
             fingerprint = hashlib.sha256(content).hexdigest()
@@ -234,9 +254,12 @@ with left:
                         chunk_count=count,
                         uploaded_hash=fingerprint,
                     )
-                except Exception:
-                    logging.exception("PDF ingestion failed")
+                except Exception as exc:
+                    logging.warning("PDF ingestion failed: %s", type(exc).__name__)
                     st.error("Unable to index the PDF. Check the app logs, API key, quota and Qdrant connectivity.")
+    else:
+        for key in ("document_id", "document_name", "chunk_count", "uploaded_hash"):
+            st.session_state.pop(key, None)
     if st.session_state.get("document_id"):
         st.success(f"Indexed: {st.session_state['document_name']} · {st.session_state['chunk_count']} chunks")
 
@@ -262,6 +285,6 @@ with right:
                         for source in sources:
                             st.markdown(f"**Page {source['page']}** · similarity {source['score']:.2f}")
                             st.write(source["text"])
-            except Exception:
-                logging.exception("Question answering failed")
+            except Exception as exc:
+                logging.warning("Question answering failed: %s", type(exc).__name__)
                 st.error("Could not complete the question. Check app logs and your API quotas.")
