@@ -17,7 +17,7 @@ st.set_page_config(page_title="Smart Context Engine", page_icon="📚", layout="
 
 COLLECTION = "smart_context_streamlit_v1"
 EMBEDDING_MODEL = "gemini-embedding-001"
-GENERATION_MODEL = os.getenv("GEMINI_GENERATION_MODEL", "gemini-2.5-flash")
+GENERATION_MODEL = os.getenv("GEMINI_GENERATION_MODEL", "gemini-3.5-flash-lite")
 DIMENSIONS = 768
 MAX_FILE_MB = 10
 MAX_PAGES = 60
