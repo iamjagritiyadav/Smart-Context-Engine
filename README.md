@@ -1,67 +1,39 @@
 # Smart Context Engine
 
-A document-grounded RAG demo with PDF ingestion, Gemini embeddings, Qdrant vector search, page-level sources, and a Streamlit interface.
+A retrieval-augmented generation (RAG) application that turns a PDF into a searchable knowledge source. Ask questions in natural language and inspect the passages and page numbers supporting each answer.
 
-## Streamlit Community Cloud (recommended demo deployment)
+[**Try the live application**](https://smart-context-engine.streamlit.app/)
 
-This deployment uses a **Streamlit-native RAG pipeline** rather than Inngest. It does **not** require a localhost event server, Docker, or an always-on FastAPI backend.
+## Features
 
-### Setup
+- PDF ingestion and page-aware text chunking
+- Gemini embeddings and document-grounded answer generation
+- Semantic retrieval with page references and similarity scores
+- Session-isolated, in-memory vector indexing; no external database account required
+- Download answers as Markdown
 
-1. Create a Google Gemini API key in Google AI Studio.
-2. No Qdrant Cloud account or card is required for the default in-memory mode.
-3. In Streamlit Community Cloud, create a deployment for this repository with main file path `app.py`. Choose a supported Python 3.12 version if available.
-4. Under **Manage app → Settings → Secrets**, configure:
+## Quick start
+
+### Using the live app
+
+1. Open the [live application](https://smart-context-engine.streamlit.app/).
+2. Upload a text-based PDF (up to 10 MB and 60 pages), then select **Index PDF**.
+3. Enter a question and select **Generate answer**.
+4. Review the answer and expandable supporting passages.
+
+### Deploy your own instance
+
+Deploy this repository to [Streamlit Community Cloud](https://share.streamlit.io/) using `main` and `app.py`. In **Manage app → Settings → Secrets**, add only:
 
 ```toml
 GEMINI_API_KEY = "your-google-api-key"
 ```
 
-Do not commit secrets to GitHub. The default mode requires only the Gemini key. API availability and quotas depend on your Gemini account.
+Get an API key from [Google AI Studio](https://aistudio.google.com/apikey). Never commit it to GitHub.
 
-### Optional Qdrant Cloud
+**No Qdrant Cloud account, database URL, payment card, Inngest server, or Docker setup is required.** The app uses Qdrant's in-memory Python client by default. Gemini API access and quotas depend on your account.
 
-For persistent cloud vectors, provision your own cluster and explicitly opt in with these additional secrets:
-
-```toml
-QDRANT_MODE = "cloud"
-QDRANT_URL = "https://your-cluster-url"
-QDRANT_API_KEY = "your-qdrant-api-key"
-```
-
-Without `QDRANT_MODE = "cloud"`, the app uses a separate Qdrant `:memory:` instance for each Streamlit session. No Qdrant network service is used. Cloud mode requires both cloud credentials.
-
-### Usage
-
-- Upload a text-based PDF (max 10 MB and 60 pages).
-- Click **Index PDF**.
-- Ask questions; inspect supporting passages and page numbers.
-- Re-uploading the same file uses deterministic vector IDs, so points are updated rather than duplicated.
-
-### Security and operational limits
-
-This is a public **demo**, not a private multi-tenant document service. Uploaded text is sent to Gemini for embeddings and answers. Default mode holds vectors and passages in a separate in-memory Qdrant client per Streamlit session; changing/removing the active PDF or clearing the session removes its local vectors. Restarting or losing the session requires re-uploading. Cloud mode uses session-scoped document IDs and filtered queries; cloud records persist even after clearing the UI and must be managed by the cluster owner. There is no authentication, comprehensive retention policy, or complete prompt-injection defense. **Do not upload sensitive documents**.
-
-Scanned-image PDFs need an OCR pipeline; this version handles PDFs with extractable text. API quotas, paid usage, network failures, and cloud sleeps still apply.
-
-## Architecture
-
-```
-Browser → Streamlit (app.py) → pypdf → Gemini Embeddings
-                                      ↓
-                         Session-local Qdrant (default)
-                         or optional Qdrant Cloud
-                                      ↓
-User question → Gemini query embedding → Qdrant filtered retrieval
-                                      ↓
-                            Gemini answer + page references
-```
-
-## Advanced/legacy backend
-
-The repository's `main.py`, `data_loader.py`, and `vector_db.py` are retained for reference to the original FastAPI + Inngest implementation. They are **not** used by the Streamlit-native deployment and are **not** automatically deployed. An event-driven architecture requires an independently hosted backend, accessible file/blob storage, Inngest production configuration, and a reachable Qdrant instance; local file paths and localhost server URLs cannot be shared across hosted services.
-
-## Local development
+### Run locally
 
 ```bash
 python -m venv .venv
@@ -69,12 +41,46 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-For local secrets, use `.streamlit/secrets.toml` (ignored by Git), with the same keys as above.
+Use `.streamlit/secrets.toml` (ignored by Git) for the same Gemini secret. Activate your virtual environment before installing dependencies.
 
-## Offline regression tests
+## How it works
+
+```mermaid
+flowchart LR
+    A[PDF] --> B[Extract and chunk by page]
+    B --> C[Gemini embeddings]
+    C --> D[Session-local vector index]
+    E[User question] --> F[Query embedding]
+    F --> D
+    D --> G[Relevant passages]
+    G --> H[Gemini answer]
+    H --> I[Answer and page references]
+```
+
+**Stack:** Python · Streamlit · Google GenAI · Qdrant Local · pypdf
+
+## Project structure
+
+| File | Purpose |
+| --- | --- |
+| `app.py` | Streamlit interface and session workflow |
+| `rag_engine.py` | PDF parsing, embeddings, indexing and retrieval |
+| `test_rag_engine.py` | Offline RAG and session isolation tests |
+| `.streamlit/config.toml` | App theme and upload configuration |
+| `requirements.txt` | Python dependencies |
+
+The original FastAPI/Inngest backend is retained as a reference in `main.py`, `data_loader.py`, and `vector_db.py`; it is **not required** for this deployment. For persistent storage, see the [optional cloud configuration](docs/cloud-mode.md).
+
+## Testing
 
 ```bash
 python -m unittest -v test_rag_engine
 ```
 
-The tests use real PDF parsing and Qdrant Local with simulated Gemini responses, so they require no API keys. Live Gemini access and optional Qdrant Cloud connectivity must be tested separately.
+The regression tests use real PDF parsing and Qdrant Local with simulated Gemini responses. No API credentials are needed for these tests.
+
+## Limitations
+
+Indexed documents and answers are temporary. Clearing a session or restarting the app removes local vectors, so re-upload the PDF when needed. Only PDFs containing extractable text are supported; scanned PDFs require OCR. Model outputs should be verified against the source passages.
+
+Document text is sent to Gemini. Avoid uploading confidential information to a public demo. This is not an authenticated, production-grade document service.
