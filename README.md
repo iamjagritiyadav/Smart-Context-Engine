@@ -1,96 +1,61 @@
 # Smart Context Engine
 
-![Python](https://img.shields.io/badge/Python-3.12+-blue) 
-![FastAPI](https://img.shields.io/badge/FastAPI-Async-green)
-![Inngest](https://img.shields.io/badge/Inngest-Event--Driven-purple)
-![Gemini](https://img.shields.io/badge/Gemini-1.5--Flash-orange)
-![Embeddings](https://img.shields.io/badge/Embedding-Text--Embedding--004-red)
-![Qdrant](https://img.shields.io/badge/Qdrant-Vector--DB-blueviolet) 
-![Streamlit](https://img.shields.io/badge/Streamlit-Frontend-ff4b4b)
-![LlamaIndex](https://img.shields.io/badge/LlamaIndex-RAG-yellow)
+A document-grounded RAG demo with PDF ingestion, Gemini embeddings, Qdrant Cloud search, page-level sources, and a Streamlit interface.
 
-A production-grade Retrieval-Augmented Generation (RAG) system for document-grounded intelligence.
+## Streamlit Community Cloud (recommended demo deployment)
 
-It separates ingestion from querying using an event-driven workflow, ensuring scalability, reliability, and strict context isolation.
+This deployment uses a **Streamlit-native RAG pipeline** rather than Inngest. It does **not** require a localhost event server, Docker, or an always-on FastAPI backend.
 
----
+### Setup
 
-## Core Features
+1. Create a Google Gemini API key in Google AI Studio.
+2. Create a Qdrant Cloud cluster (or another publicly reachable Qdrant instance), and obtain its HTTPS URL and API key.
+3. In Streamlit Community Cloud, create a deployment for this repository with main file path `app.py`. Choose a supported Python 3.12 version if available.
+4. Under **Manage app → Settings → Secrets**, configure:
 
-* Asynchronous PDF ingestion
-* 768-dimension vector embeddings
-* Isolated Qdrant namespaces
-* Event-driven orchestration (Inngest)
-* Context-grounded LLM responses
-* Strict schema validation (Pydantic v2)
-
----
-
-## Tech Stack
-
-**AI Layer**
-
-* Gemini 1.5 Flash
-* Text-Embedding-004
-* LlamaIndex
-
-**Backend & Infra**
-
-* FastAPI (Async)
-* Inngest (Workflow Engine)
-* Qdrant (Vector DB)
-* Streamlit (Frontend)
-* Python 3.12+
-
----
-
-## Project Structure
-
-```
-.
-├── app.py              # Streamlit frontend
-├── main.py             # FastAPI app + Inngest workflows
-├── data_loader.py      # PDF parsing & embedding pipeline
-├── vector_db.py        # Qdrant search logic
-├── custom_types.py     # Pydantic models
-├── requirements.txt    # Dependencies
-├── LICENSE             # MIT License
-└── README.md
+```toml
+GEMINI_API_KEY = "your-google-api-key"
+QDRANT_URL = "https://your-cluster-url"
+QDRANT_API_KEY = "your-qdrant-api-key"
 ```
 
----
+Do not commit secrets to GitHub. The app displays a clear configuration error if they are absent.
 
-## Run Locally
+### Usage
 
-Start Qdrant:
+- Upload a text-based PDF (max 10 MB and 60 pages).
+- Click **Index PDF**.
+- Ask questions; inspect supporting passages and page numbers.
+- Re-uploading the same file uses deterministic vector IDs, so points are updated rather than duplicated.
+
+### Security and operational limits
+
+This is a public **demo**, not a private multi-tenant document service. Uploaded text is sent to Gemini for embeddings and answers and is stored in the Qdrant collection. The UI filters answers to a single uploaded PDF's SHA-256 ID, but it does **not** provide authentication, privacy isolation between users, document deletion, retention controls, or a complete document prompt-injection defense. **Do not upload sensitive documents**. Use separate per-user collections or authenticated namespaces and retention policies before exposing this to untrusted users.
+
+Scanned-image PDFs need an OCR pipeline; this version handles PDFs with extractable text. API quotas, paid usage, network failures, and cloud sleeps still apply.
+
+## Architecture
 
 ```
-docker run -d -p 6333:6333 qdrant/qdrant
+Browser → Streamlit (app.py) → pypdf → Gemini Embeddings
+                                      ↓
+                                  Qdrant Cloud
+                                      ↓
+User question → Gemini query embedding → Qdrant filtered retrieval
+                                      ↓
+                            Gemini answer + page references
 ```
 
-Install dependencies:
+## Advanced/legacy backend
 
-```
+The repository's `main.py`, `data_loader.py`, and `vector_db.py` are retained for reference to the original FastAPI + Inngest implementation. They are **not** used by the Streamlit-native deployment and are **not** automatically deployed. An event-driven architecture requires an independently hosted backend, accessible file/blob storage, Inngest production configuration, and a reachable Qdrant instance; local file paths and localhost server URLs cannot be shared across hosted services.
+
+## Local development
+
+```bash
+python -m venv .venv
 pip install -r requirements.txt
-```
-
-Run backend:
-
-```
-uvicorn main:app --reload
-```
-
-Run Streamlit:
-
-```
 streamlit run app.py
 ```
 
----
-
-## License
-
-MIT License
-
-This project is open-sourced under the MIT License.
-
+For local secrets, use `.streamlit/secrets.toml` (ignored by Git), with the same keys as above.
