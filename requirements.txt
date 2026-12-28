@@ -1,9 +1,4 @@
-fastapi
-uvicorn
-inngest
-google-genai
-llama-index-readers-file
-llama-index-core
-qdrant-client
-python-dotenv
-pypdf
+streamlit>=1.40,<2
+google-genai>=1.20,<2
+qdrant-client>=1.12,<3
+pypdf>=5,<7
